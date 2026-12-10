@@ -204,8 +204,8 @@ def base_layer(style: str) -> Image.Image:
     if style == "night":
         img = vgrad(W, H, (10, 14, 38), (27, 42, 74)).convert("RGBA")
         dr = d(img)
-        dr.ellipse([820, 120, 980, 280], fill=(240, 244, 255, 235))  # moon
-        dr.ellipse([880, 100, 1010, 230], fill=(27, 42, 74, 255))
+        dr.ellipse([884, 40, 1006, 162], fill=(240, 244, 255, 235))  # moon
+        dr.ellipse([936, 22, 1030, 130], fill=(23, 34, 62, 255))
         for _ in range(90):  # rain streaks
             x, y = rng.uniform(0, W), rng.uniform(0, H)
             dr.line([x, y, x + 14, y + 52], fill=(180, 200, 255, 70), width=3)
@@ -218,14 +218,20 @@ def base_layer(style: str) -> Image.Image:
             x += bw + 6
     elif style == "blueprint":
         img = vgrad(W, H, (18, 58, 95), (11, 39, 66)).convert("RGBA")
-        dr = d(img)
+        # draw translucent deco on its own layer: ImageDraw replaces pixels
+        # (incl. alpha) instead of blending, which would turn alpha-26
+        # strokes into opaque white.
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        dl = d(layer)
         for gx in range(0, W, 90):
-            dr.line([gx, 0, gx, H], fill=(255, 255, 255, 26), width=2)
+            dl.line([gx, 0, gx, H], fill=(255, 255, 255, 30), width=2)
         for gy in range(0, H, 90):
-            dr.line([0, gy, W, gy], fill=(255, 255, 255, 26), width=2)
+            dl.line([0, gy, W, gy], fill=(255, 255, 255, 30), width=2)
         for _ in range(7):
             cx, cy, r = rng.uniform(0, W), rng.uniform(0, H), rng.uniform(90, 260)
-            dr.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 255, 255, 46), width=3)
+            dl.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 255, 255, 52), width=3)
+        img.alpha_composite(layer)
+        dr = d(img)
     elif style == "comic":
         img = Image.new("RGBA", (W, H), (247, 236, 210, 255))
         dr = d(img)
@@ -250,10 +256,13 @@ def base_layer(style: str) -> Image.Image:
         dr.ellipse([W // 2 - 420, H - 320, W // 2 + 420, H - 170], fill=(255, 199, 84, 26))
     elif style == "keynote":
         img = vgrad(W, H, (248, 250, 252), (232, 238, 245)).convert("RGBA")
-        dr = d(img)
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        dl = d(layer)
         for _ in range(10):
             cx, cy, r = rng.uniform(0, W), rng.uniform(0, H), rng.uniform(120, 380)
-            dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(249, 115, 22, 26))
+            dl.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(249, 115, 22, 30))
+        img.alpha_composite(layer)
+        dr = d(img)
     elif style == "map":
         img = vgrad(W, H, (6, 46, 43), (4, 31, 29)).convert("RGBA")
         dr = d(img)
@@ -307,7 +316,7 @@ def _chip(dr, x_right, y, text, active=False, size=30):
     return w
 
 
-def _craftsman_card(dr, y, name, cat, wilaya, rating="9.9", reviews="64", exp="15"):
+def _craftsman_card(dr, y, name, cat, wilaya, rating="٩٫٩", reviews="64", exp="15"):
     rrect(dr, [28, y, PW - 28, y + 300], 28, fill=(255, 255, 255, 255),
           outline=(226, 232, 240, 255), width=2)
     dr.ellipse([PW - 150, y + 28, PW - 52, y + 126], fill=(20, 184, 166, 255))
@@ -346,7 +355,7 @@ def screen_home():
         x -= _chip(dr, x, 292, label, active) + 14
     _craftsman_card(dr, 386, "سفيان تكنو كهرباء", "كهربائي", "16 - الجزائر العاصمة")
     _craftsman_card(dr, 714, "حمزة للديكور والصباغة", "صباغ", "16 - الجزائر العاصمة",
-                    rating="9.7", reviews="41", exp="8")
+                    rating="٩٫٧", reviews="41", exp="8")
     return img
 
 
@@ -357,23 +366,23 @@ def screen_detail(ad_button=True):
     f = font(64, True)
     t = ar("ح")
     dr.text((PW - 120, 130), t, font=f, fill=(255, 255, 255, 255), anchor="mm")
-    draw_right(dr, "EM AdTest Craftsman", PW - 214, 84, 38, (255, 255, 255, 255), bold=True)
+    draw_right(dr, "ورشة الإصلاح السريع", PW - 214, 84, 38, (255, 255, 255, 255), bold=True)
     draw_right(dr, "بناء • 16 - الجزائر العاصمة", PW - 214, 142, 30, (203, 213, 225, 255))
     rrect(dr, [PW - 330, 218, PW - 214, 272], 12, fill=ORANGE + (255,))
     f2 = font(32, True)
-    dr.text((PW - 272 - tlen(f2, "9.9") / 2, 228), "9.9", font=f2, fill=(255, 255, 255, 255))
+    dr.text((PW - 272, 245), "٩٫٩", font=f2, fill=(255, 255, 255, 255), anchor="mm")
     stars_row(dr, PW - 360, y=226, n=5, size=17, color=(245, 158, 11, 255))
     rrect(dr, [PW - 310, 330, PW - 30, 404], 16, fill=BLUE + (255,))
-    draw_centered_on(dr, "اتصال مباشر", (PW - 170, 350), 34, (255, 255, 255, 255))
+    draw_centered_on(dr, "اتصال مباشر", (PW - 170, 344), 34, (255, 255, 255, 255))
     rrect(dr, [30, 330, PW - 334, 404], 16, fill=GREEN + (255,))
-    draw_centered_on(dr, "واتساب", (30 + (PW - 364) / 2, 350), 34, (255, 255, 255, 255))
+    draw_centered_on(dr, "واتساب", (30 + (PW - 364) / 2, 344), 34, (255, 255, 255, 255))
     rrect(dr, [30, 428, PW - 30, 502], 16, fill=(255, 255, 255, 255),
           outline=ORANGE + (255,), width=3)
-    draw_centered_on(dr, "طلب خدمة من هذا الحرفي", (PW / 2, 448), 32, INK + (255,))
+    draw_centered_on(dr, "طلب خدمة من هذا الحرفي", (PW / 2, 442), 32, INK + (255,))
     if ad_button:
         rrect(dr, [30, 526, PW - 30, 600], 16, fill=(255, 255, 255, 255),
               outline=ORANGE + (255,), width=3)
-        draw_centered_on(dr, "اطلب إعلاناً لهذا المحل", (PW / 2, 546), 32, (234, 88, 12, 255))
+        draw_centered_on(dr, "اطلب إعلاناً لهذا المحل", (PW / 2, 540), 32, (234, 88, 12, 255))
     y = 640 if ad_button else 542
     draw_right(dr, "عن الحرفي والخدمات", PW - 30, y, 34, INK + (255,), bold=True)
     for i in range(4):
@@ -406,7 +415,7 @@ def screen_rating():
     rrect(dr, [28, 200, PW - 28, 430], 28, fill=(255, 255, 255, 255),
           outline=(226, 232, 240, 255), width=2)
     f = font(96, True)
-    dr.text((PW / 2 - tlen(f, "9.9") / 2, 226), "9.9", font=f, fill=ORANGE + (255,))
+    dr.text((PW / 2, 290), "٩٫٩", font=f, fill=ORANGE + (255,), anchor="mm")
     draw_centered_on(dr, "ممتاز جداً", (PW / 2, 340), 36, INK + (255,))
     for i in range(5):
         star(dr, PW / 2 + (2 - i) * 74, 396, 30, (245, 158, 11, 255))
@@ -472,7 +481,7 @@ def screen_sponsored():
 def screen_search():
     img, dr = _screen_base()
     _header(dr)
-    rrect(dr, [28, 192, PW - 28, 266], 18, fill=(249, 115, 22, 36),
+    rrect(dr, [28, 192, PW - 28, 266], 18, fill=(254, 237, 224, 255),
           outline=ORANGE + (255,), width=3)
     draw_right(dr, "سبّاك", PW - 52, 214, 34, INK + (255,), bold=True)
     x = PW - 28
@@ -481,7 +490,7 @@ def screen_search():
     _craftsman_card(dr, 386, "سباكة الإصلاح السريع", "سباك", "16 - الجزائر العاصمة",
                     rating="10", reviews="87", exp="12")
     _craftsman_card(dr, 714, "مياه الخضراء للسباكة", "سباك", "16 - درارية",
-                    rating="9.8", reviews="53", exp="9")
+                    rating="٩٫٨", reviews="53", exp="9")
     return img
 
 
@@ -626,7 +635,7 @@ def endcard_scene(style, idx, total):
             dr.text((cx, 550), t, font=f, fill=(255, 255, 255, 255), anchor="mm")
             draw_centered(dr, "حرفي الجزائر", 750, 112, head_col)
             draw_centered(dr, "دليل العمال والحرفيين في جميع ولايات الجزائر", 910, 46, cap_col, bold=False)
-            cta = "حمّله الآن على Google Play"
+            cta = "حمّله الآن مجانًا"
             fnt = font(54, True)
             w = tlen(fnt, ar(cta)) + 110
             rrect(dr, [cx - w / 2, 1040, cx + w / 2, 1160], 60, fill=ORANGE + (255,))
