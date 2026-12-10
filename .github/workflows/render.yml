@@ -1,0 +1,48 @@
+# Herafi DZ — promo film rendering.
+#
+# Draws every frame in Pillow (render.py), encodes with ffmpeg, and uploads
+# the mp4s + per-scene QC stills as the herafi-promos artifact. Manual only:
+# a full set is minutes of CPU and belongs to a release/marketing step.
+# No secrets needed: fonts come from the distro, the app UI is drawn in code.
+
+name: Render Herafi promos
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    name: Render promo films
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Arabic fonts and ffmpeg
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y fonts-noto-core ffmpeg
+          fc-list | grep -i arabic | head -5
+
+      - name: Install Python dependencies
+        run: pip install pillow arabic-reshaper python-bidi
+
+      - name: Render the films
+        run: python render.py
+
+      - name: Upload rendered films and QC stills
+        uses: actions/upload-artifact@v4
+        with:
+          name: herafi-promos
+          path: |
+            out/*.mp4
+            out/qc_*.png
+          retention-days: 14
+          if-no-files-found: error
