@@ -100,10 +100,21 @@ def tlen(fnt, text) -> float:
     return fnt.getlength(text)
 
 
+_REPLACEMENTS = {"•": "،", "—": "،", "–": "،", "…": "،",
+                "(": "", ")": "", "/": " من "}
+
+
 def ar(text: str) -> str:
     """Shape Arabic for Pillow. With libraqm the draw call shapes it, so
     text passes through raw; without raqm we pre-shape to presentation
-    forms (which needs a font that carries them, e.g. Amiri)."""
+    forms (which needs a font that carries them, e.g. Amiri).
+
+    Noto Kufi Arabic lacks several punctuation glyphs (•, —, …, parens,
+    slash, hyphen) which render as tofu boxes, so they are mapped to
+    Arabic-safe equivalents first."""
+    for k, v in _REPLACEMENTS.items():
+        text = text.replace(k, v)
+    text = text.replace(" - ", " ")
     if USE_RAQM:
         return text
     return get_display(arabic_reshaper.reshape(text))
@@ -236,7 +247,7 @@ def base_layer(style: str) -> Image.Image:
         cone = cone.filter(ImageFilter.GaussianBlur(60))
         img = Image.alpha_composite(img, cone)
         dr = d(img)
-        dr.ellipse([W // 2 - 420, H - 360, W // 2 + 420, H - 190], fill=(255, 199, 84, 40))
+        dr.ellipse([W // 2 - 420, H - 320, W // 2 + 420, H - 170], fill=(255, 199, 84, 26))
     elif style == "keynote":
         img = vgrad(W, H, (248, 250, 252), (232, 238, 245)).convert("RGBA")
         dr = d(img)
@@ -313,9 +324,9 @@ def _craftsman_card(dr, y, name, cat, wilaya, rating="9.9", reviews="64", exp="1
     stars_row(dr, PW - 330, y + 170, 5, 17, (245, 158, 11, 255))
     # actions
     rrect(dr, [PW - 300, y + 228, PW - 52, y + 284], 14, fill=BLUE + (255,))
-    draw_centered_on(dr, "اتصال مباشر", (PW - 176, y + 240), 30, (255, 255, 255, 255))
+    draw_centered_on(dr, "اتصال مباشر", (PW - 176, y + 237), 30, (255, 255, 255, 255))
     rrect(dr, [48, y + 228, PW - 324, y + 284], 14, fill=GREEN + (255,))
-    draw_centered_on(dr, "واتساب", (48 + (PW - 372) / 2, y + 240), 30, (255, 255, 255, 255))
+    draw_centered_on(dr, "واتساب", (48 + (PW - 372) / 2, y + 237), 30, (255, 255, 255, 255))
 
 
 def draw_centered_on(dr, text, xy, size, color, bold=True):
