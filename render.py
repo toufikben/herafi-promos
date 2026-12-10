@@ -409,8 +409,9 @@ def screen_rating():
         stars_row(dr, PW - 56, y + 70, 5, 15, (245, 158, 11, 255))
         yy = y + 112
         for line in wrap(body, font(30, False), PW - 140):
-            dr.tlen(text((PW - 56 - font(30, False), line), yy), line,
-                    font=font(30, False), fill=GRAY + (255,))
+            fnt = font(30, False)
+            dr.text((PW - 56 - tlen(fnt, line), yy), line,
+                    font=fnt, fill=GRAY + (255,))
             yy += 42
         y += 242
     return img
