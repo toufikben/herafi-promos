@@ -494,6 +494,87 @@ def screen_search():
     return img
 
 
+def screen_before_after(p):
+    """Renovation before/after with an animated wipe across the room."""
+    img, dr = _screen_base()
+    # bright "after" room
+    dr.rectangle([0, 0, PW, PH], fill=(255, 247, 237, 255))
+    dr.rectangle([PW - 300, 110, PW - 50, 380], fill=(254, 215, 170, 255))
+    dr.rectangle([PW - 270, 140, PW - 80, 350], fill=(255, 255, 255, 255))
+    dr.ellipse([PW - 240, 170, PW - 160, 250], fill=(253, 186, 116, 255))
+    rrect(dr, [PW - 280, 760, PW - 40, 1020], 36, fill=(249, 115, 22, 255))
+    rrect(dr, [PW - 240, 800, PW - 160, 940], 20, fill=(255, 255, 255, 255))
+    rrect(dr, [PW - 150, 800, PW - 70, 940], 20, fill=(255, 255, 255, 255))
+    # plant
+    dr.polygon([(PW - 150, 1060), (PW - 70, 1060), (PW - 85, 1180), (PW - 135, 1180)],
+               fill=(194, 65, 12, 255))
+    for dx, dy in [(-40, -70), (0, -110), (40, -70)]:
+        dr.ellipse([PW - 110 + dx - 22, 1010 + dy, PW - 110 + dx + 22, 1010 + dy + 60],
+                   fill=(34, 197, 94, 255))
+    # dull "before" room, clipped to the left of the wipe
+    wipe = int(PW * min(1.0, max(0.05, p)))
+    dull = Image.new("RGBA", (PW, PH), (0, 0, 0, 0))
+    dd = SmartDraw(dull)
+    dd.rectangle([0, 0, wipe, PH], fill=(209, 213, 219, 255))
+    for bx, by, bw, bh in [(40, 980, 180, 160), (240, 1040, 140, 110), (70, 700, 150, 120)]:
+        if bx + bw <= wipe:
+            dd.rectangle([bx, by, bx + bw, by + bh], fill=(156, 163, 175, 255), outline=(107, 114, 128, 255), width=3)
+    for cx0, cy0 in [(90, 300), (300, 520), (140, 640)]:
+        if cx0 < wipe:
+            pts = [(cx0 + i * 18, cy0 + (i % 2) * 26 - 13) for i in range(6)]
+            dd.line(pts, fill=(107, 114, 128, 255), width=4)
+    img.alpha_composite(dull)
+    # labels + wipe handle
+    draw_centered_on(dr, "قبل", (150, 80), 44, (75, 85, 99, 255))
+    draw_centered_on(dr, "بعد", (PW - 150, 80), 44, (234, 88, 12, 255))
+    dr.line([wipe, 180, wipe, 950], fill=(255, 255, 255, 255), width=8)
+    dr.ellipse([wipe - 46, 554, wipe + 46, 646], fill=(249, 115, 22, 255), outline=(255, 255, 255, 255), width=6)
+    dr.polygon([(wipe - 26, 600), (wipe - 8, 582), (wipe - 8, 618)], fill=(255, 255, 255, 255))
+    dr.polygon([(wipe + 26, 600), (wipe + 8, 582), (wipe + 8, 618)], fill=(255, 255, 255, 255))
+    return img
+
+
+def screen_rating_anim(local):
+    img, dr = _screen_base()
+    _header(dr, subtitle="تقييمات الزبائن")
+    rrect(dr, [28, 200, PW - 28, 446], 28, fill=(255, 255, 255, 255),
+          outline=(226, 232, 240, 255), width=2)
+    f = font(96, True)
+    dr.text((PW / 2, 262), "٩٫٩", font=f, fill=ORANGE + (255,), anchor="mm")
+    draw_centered_on(dr, "ممتاز جداً", (PW / 2, 330), 36, INK + (255,))
+    filled = min(5, local // 12 + 1)
+    for i in range(5):
+        dt = local - i * 12
+        r = 34 if 0 <= dt < 5 else 27
+        col = (245, 158, 11, 255) if i < filled else (226, 232, 240, 255)
+        star(dr, PW / 2 + (2 - i) * 74, 414, r, col)
+    reviews = [("أمين العاصمة", "خدمة ممتازة والتزام بالمواعيد، أنصح به"),
+               ("يوسف من باب الزوار", "عمل نظيف وسعر واضح من البداية")]
+    y = 482
+    for idx, (name, body) in enumerate(reviews):
+        card = Image.new("RGBA", (W, H), (0, 0, 0, 0)) if False else Image.new("RGBA", (PW, PH), (0, 0, 0, 0))
+        cd = SmartDraw(card)
+        rrect(cd, [28, y, PW - 28, y + 210], 28, fill=(255, 255, 255, 255),
+              outline=(226, 232, 240, 255), width=2)
+        draw_right(cd, name, PW - 56, y + 24, 32, INK + (255,), bold=True)
+        stars_row(cd, PW - 56, y + 70, 5, 15, (245, 158, 11, 255))
+        yy = y + 112
+        for line in wrap(body, font(30, False), PW - 140):
+            fnt = font(30, False)
+            cd.text((PW - 56 - tlen(fnt, line), yy), line, font=fnt, fill=GRAY + (255,))
+            yy += 42
+        if idx == 0:
+            img.alpha_composite(card)
+        else:
+            a = min(1.0, max(0.0, (local - 30) / 14))
+            if a > 0:
+                al = card.split()[3].point(lambda v: int(v * a))
+                card.putalpha(al)
+                img.alpha_composite(card)
+        y += 242
+    return img
+
+
 SCREENS = {
     "home": screen_home,
     "detail": lambda: screen_detail(True),
@@ -507,10 +588,20 @@ SCREENS = {
 _screen_cache = {}
 
 
-def phone_layer(screen_name, alpha=1.0, dy=0):
-    if screen_name not in _screen_cache:
-        _screen_cache[screen_name] = SCREENS[screen_name]()
-    screen = _screen_cache[screen_name]
+ANIMATED_SCREENS = ("before_after", "rating_anim")
+
+
+def phone_layer(screen_name, alpha=1.0, dy=0, anim_t=None):
+    animated = screen_name in ANIMATED_SCREENS
+    key = f"{screen_name}:{(anim_t or 0) // 6 if animated else 's'}"
+    if key not in _screen_cache:
+        if screen_name == "before_after":
+            _screen_cache[key] = screen_before_after((anim_t or 0) / 62)
+        elif screen_name == "rating_anim":
+            _screen_cache[key] = screen_rating_anim(anim_t or 0)
+        else:
+            _screen_cache[key] = SCREENS[screen_name]()
+    screen = _screen_cache[key]
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     dr = SmartDraw(layer)
     pw, ph = PW + 36, PH + 36
@@ -542,6 +633,110 @@ def _dots(draw, idx, total, color_active=(249, 115, 22, 255), color_idle=(255, 2
         draw.ellipse([x0 + i * spacing - r, 1836 - r, x0 + i * spacing + r, 1836 + r], fill=dr_fill)
 
 
+
+def draw_anim(kind, local, frames):
+    """Animated prop layer for hook scenes. local = frame in scene."""
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    dr = SmartDraw(layer)
+    tt = local / max(1, frames - 1)
+    if kind == "sparks":
+        rng = random.Random(1000 + local // 3)
+        cx, cy = W // 2, 1180
+        glow_a = int(120 + 70 * math.sin(local / 2.5))
+        dr.ellipse([cx - 150, cy - 150, cx + 150, cy + 150], fill=(255, 180, 40, max(20, glow_a // 2)))
+        dr.ellipse([cx - 52, cy - 52, cx + 52, cy + 52], fill=(255, 244, 214, 255))
+        dr.ellipse([cx - 52, cy - 52, cx + 52, cy + 52], outline=(249, 115, 22, 255), width=8)
+        dr.line([(cx, cy + 30), (cx - 14, cy + 8), (cx + 10, cy - 22)], fill=(249, 115, 22, 255), width=8)
+        dr.rectangle([cx - 22, cy + 52, cx + 22, cy + 96], fill=(107, 114, 128, 255))
+        for _ in range(4):
+            ang = rng.uniform(0, 2 * math.pi)
+            length = rng.uniform(130, 300)
+            x, y = cx, cy
+            pts = [(x, y)]
+            for _s in range(5):
+                step = length / 5
+                x += step * math.cos(ang) + rng.uniform(-26, 26)
+                y += step * math.sin(ang) + rng.uniform(-26, 26)
+                pts.append((x, y))
+            dr.line(pts, fill=(255, 214, 64, 90), width=13, joint="curve")
+            dr.line(pts, fill=(255, 236, 150, 255), width=5, joint="curve")
+    elif kind == "sunarc":
+        for deg in range(0, 181, 9):
+            a = math.radians(deg)
+            x, y = W // 2 + 400 * math.cos(a), 1260 - 400 * math.sin(a)
+            dr.ellipse([x - 6, y - 6, x + 6, y + 6], fill=(249, 115, 22, 150))
+        x = 170 + 740 * tt
+        y = 1260 - 420 * math.sin(math.pi * tt)
+        for i in range(8):
+            a = local / 6 + i * math.pi / 4
+            dr.line([(x + 78 * math.cos(a), y + 78 * math.sin(a)),
+                     (x + 112 * math.cos(a), y + 112 * math.sin(a))],
+                    fill=(249, 115, 22, 220), width=8)
+        dr.ellipse([x - 62, y - 62, x + 62, y + 62], fill=(249, 115, 22, 255))
+        dr.ellipse([x - 62, y - 62, x + 62, y + 62], outline=(255, 220, 170, 255), width=6)
+    elif kind == "pins":
+        rng = random.Random(7)
+        pts = [(rng.uniform(110, W - 110), rng.uniform(990, 1400)) for _ in range(5)]
+        for i, (x, y) in enumerate(pts):
+            d = min(1.0, max(0.0, (local - i * 11) / 18))
+            drop = -280 * (1 - ease(d))
+            bob = -abs(math.sin((local + i * 7) / 6)) * 14 if d >= 1 else 0
+            yy = y + drop + bob
+            phase = ((local + i * 8) % 36) / 36
+            rr = 18 + phase * 66
+            if d >= 1:
+                dr.ellipse([x - rr, yy + 34 - rr * 0.42, x + rr, yy + 34 + rr * 0.42],
+                           outline=(249, 115, 22, int(170 * (1 - phase))), width=5)
+            dr.ellipse([x - 27, yy - 27, x + 27, yy + 27], fill=(249, 115, 22, 255))
+            dr.polygon([(x - 20, yy + 16), (x + 20, yy + 16), (x, yy + 54)],
+                       fill=(249, 115, 22, 255))
+            dr.ellipse([x - 10, yy - 10, x + 10, yy + 10], fill=(255, 255, 255, 255))
+    elif kind == "countdown":
+        n = max(1, 3 - int(tt * 3.999))
+        phase = (tt * 3) % 1
+        size = 300 + int(90 * max(0.0, 1 - phase * 2.4))
+        fnt = font(size, True)
+        dr.text((W // 2, 1150), str(n), font=fnt, fill=(234, 88, 12, 255), anchor="mm")
+        rng = random.Random(31)
+        cols = [(249, 115, 22, 220), (255, 255, 255, 220), (245, 158, 11, 220)]
+        for i in range(26):
+            x = rng.uniform(30, W - 30)
+            y = 920 + ((rng.uniform(0, 520) + local * 3.2) % 540)
+            r = rng.uniform(5, 11)
+            dr.ellipse([x - r, y - r, x + r, y + r], fill=cols[i % 3])
+    elif kind == "stars":
+        cx, cy = W // 2, 1180
+        r = 150 + int(14 * math.sin(local / 7))
+        star(dr, cx, cy, r, (245, 158, 11, 255))
+        star(dr, cx, cy, int(r * 0.62), (255, 255, 255, 90))
+        for i in range(6):
+            a = local / 15 + i * math.pi / 3
+            x, y = cx + 255 * math.cos(a), cy + 255 * math.sin(a) * 0.62
+            star(dr, x, y, 20, (255, 214, 120, 255))
+            dr.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(255, 255, 255, 180))
+    elif kind == "van":
+        x = -460 + (W + 920) * tt
+        y0 = 1490
+        dr.line([(x - 130, y0 + 60), (x - 30, y0 + 60)], fill=(255, 255, 255, 120), width=7)
+        dr.line([(x - 170, y0 + 100), (x - 40, y0 + 100)], fill=(255, 255, 255, 90), width=7)
+        rrect(dr, [x, y0, x + 340, y0 + 160], 24, fill=(255, 255, 255, 255), outline=(13, 148, 136, 255), width=5)
+        rrect(dr, [x + 340, y0 + 44, x + 458, y0 + 160], 24, fill=(13, 148, 136, 255))
+        dr.rectangle([x + 366, y0 + 64, x + 430, y0 + 116], fill=(204, 251, 241, 255))
+        for j, (bw, bh) in enumerate([(86, 62), (70, 50)]):
+            bounce = int(5 * abs(math.sin(local / 5 + j * 2)))
+            bx = x + 46 + j * 104
+            dr.rectangle([bx, y0 - bh - bounce, bx + bw, y0 - bounce], fill=(245, 158, 11, 255),
+                         outline=(180, 83, 9, 255), width=4)
+            dr.line([(bx, y0 - bh - bounce), (bx + bw, y0 - bounce)], fill=(180, 83, 9, 255), width=4)
+        for wx in (x + 82, x + 368):
+            dr.ellipse([wx - 36, y0 + 132, wx + 36, y0 + 204], fill=(17, 24, 39, 255))
+            a = local / 3
+            dr.line([(wx, y0 + 168), (wx + 26 * math.cos(a), y0 + 168 + 26 * math.sin(a))],
+                    fill=(255, 255, 255, 255), width=7)
+            dr.ellipse([wx - 9, y0 + 159, wx + 9, y0 + 177], fill=(249, 115, 22, 255))
+    return layer
+
+
 def make_scene(style, kind, data, idx, total):
     """Return a render function local_frame,total_frames -> RGB frame."""
     base = base_layer(style)
@@ -560,22 +755,26 @@ def make_scene(style, kind, data, idx, total):
                     draw_centered(dr, data.get("sub", ""), 760, 50, cap_col, bold=False),
                 ), p)
             img.alpha_composite(layer)
-            # animated motif: rising dots / ring pulse by style
-            dr = SmartDraw(img)
-            motif = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            md = SmartDraw(motif)
-            for i in range(3):
-                r = 60 + i * 70 + int(18 * math.sin((local + i * 9) / 7))
-                y = 1180
-                md.ellipse([W // 2 - r, y - r // 2, W // 2 + r, y + r // 2],
-                           outline=(249, 115, 22, 150 - i * 40), width=6)
-            md.ellipse([W // 2 - 34, 1146, W // 2 + 34, 1214], fill=(249, 115, 22, 255))
-            img.alpha_composite(motif)
+            if data.get("anim"):
+                img.alpha_composite(draw_anim(data["anim"], local, frames))
+            else:
+                # animated motif: rising dots / ring pulse by style
+                motif = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                md = SmartDraw(motif)
+                for i in range(3):
+                    r = 60 + i * 70 + int(18 * math.sin((local + i * 9) / 7))
+                    y = 1180
+                    md.ellipse([W // 2 - r, y - r // 2, W // 2 + r, y + r // 2],
+                               outline=(249, 115, 22, 150 - i * 40), width=6)
+                md.ellipse([W // 2 - 34, 1146, W // 2 + 34, 1214], fill=(249, 115, 22, 255))
+                img.alpha_composite(motif)
         elif kind == "phone":
             layer = text_alpha_layer(
                 lambda dr: draw_centered(dr, data["head"], 150, 76, head_col), p)
             img.alpha_composite(layer)
-            img.alpha_composite(phone_layer(data["screen"], alpha=p, dy=int((1 - p) * 90)))
+            bob = int(7 * math.sin(local / 8)) if p >= 1 else 0
+            img.alpha_composite(phone_layer(data["screen"], alpha=p,
+                                            dy=int((1 - p) * 90) + bob, anim_t=local))
             cap = text_alpha_layer(lambda dr: _caption(dr, data["cap"], cap_col),
                                    ease(min(1.0, max(0.0, (local - 8) / 14))))
             img.alpha_composite(cap)
@@ -717,6 +916,87 @@ FILMS = {
          ("تصفية بالولاية", "ركّز على محيطك لخدمة أسرع"),
          ("المميزون أولًا", "الحرفيون المميّزون يتصدرون النتائج")]),
 }
+
+
+
+def film_scenes2(style, anim, hook_head, hook_sub, screen_a, head_a, cap_a,
+                 ben_head, rows, screen_b, head_b, cap_b):
+    return [
+        (76, make_scene(style, "hook",
+                        {"head": hook_head, "sub": hook_sub, "anim": anim}, 0, 5)),
+        (62, make_scene(style, "phone",
+                        {"head": head_a, "screen": screen_a, "cap": cap_a}, 1, 5)),
+        (76, make_scene(style, "benefit",
+                        {"head": ben_head, "rows": rows}, 2, 5)),
+        (62, make_scene(style, "phone",
+                        {"head": head_b, "screen": screen_b, "cap": cap_b}, 3, 5)),
+        (END_FRAMES, endcard_scene(style, 4, 5)),
+    ]
+
+
+FILMS2 = {
+    "herafi-sparks": film_scenes2(
+        "night", "sparks",
+        "شرارة في الليل؟", "الكهرباء تعطلت فجأة",
+        "detail", "كهربائي قريب منك", "اتصل مباشرة واشرح العطل",
+        "أربع خطوات للنجاة",
+        [("ابحث عن كهربائي", "دليل موثق بتقييمات حقيقية في ولايتك"),
+         ("قارن التقييمات", "اختر الأعلى تقييماً والأقرب إليك"),
+         ("اتصل فوراً", "رقم الحرفي ظاهر في بطاقته"),
+         ("واتساب بالصور", "أرسل صورة العطل قبل الوصول")],
+        "search", "ابحث في ولايتك", "دليل موثق بكل التخصصات"),
+    "herafi-barber-day": film_scenes2(
+        "keynote", "sunarc",
+        "يومك يبدأ بحلاقة؟", "حلاق قريب منك في كل حي",
+        "home", "اختر حلاقك", "تقييمات حقيقية من زبائن حيّك",
+        "حلاقك على بعد خطوة",
+        [("ابحث عن حلاق", "تصفح الحلاقين القريبين منك"),
+         ("قارن التقييمات", "اختر الأعلى تقييماً من الزبائن"),
+         ("احجز باتصال", "اتصل مباشرة واتفق على الموعد"),
+         ("واتساب للاستفسار", "أرسل صورة القصة التي تريدها")],
+        "sponsored", "الحلاقون المميزون", "يظهرون أولاً في نتائج البحث"),
+    "herafi-renovation": film_scenes2(
+        "blueprint", "pins",
+        "غرفة تريد حياة جديدة؟", "صباغ ونقاش بضغطة واحدة",
+        "before_after", "شاهد الفرق", "من قبل إلى بعد… بلمسة حرفي",
+        "تجديد بلا صداع",
+        [("صف الحرفة والولاية", "صباغ ديكور قريب منك"),
+         ("شاهد التقييمات", "آراء موثقة من أعمال سابقة"),
+         ("اتفق مباشرة", "اتصال أو واتساب بلا وسطاء"),
+         ("تابع التنفيذ", "طلب خدمة مكتوب ومنظم")],
+        "detail_plain", "بطاقة الحرفي", "كل التفاصيل قبل أن تبدأ"),
+    "herafi-moving-van": film_scenes2(
+        "map", "van",
+        "يوم النقل اقترب؟", "نقّالون ومحملون في ولايتك",
+        "search", "ابحث عن نقّال", "خدمة نقل قريبة وموثقة",
+        "نقل بلا فوضى",
+        [("حدد الولاية", "النقّالون القريبون منك أولاً"),
+         ("قارن التقييمات", "اختر من جرّبه الزبائن قبلك"),
+         ("اتصل واتفق", "السعر والموعد مباشرة مع النقّال"),
+         ("واتساب للصور", "أرسل صور الأثاث لتسعيرة أدق")],
+        "home", "كل الحرف في مكان واحد", "من النقّال إلى السباك"),
+    "herafi-review-stars": film_scenes2(
+        "stage", "stars",
+        "رأيك يصنع الفرق", "تقييمك يساعد ألف زبون بعدك",
+        "rating_anim", "قيّم تجربتك", "خمس نجوم… أو شارك رأيك الحقيقي",
+        "لماذا التقييم مهم؟",
+        [("للزّبون التالي", "يختار بثقة من تجربتك"),
+         ("للحرفي الجيد", "يُكافأ على عمله النظيف"),
+         ("للسوق كله", "يرتفع مستوى الخدمة للجميع")],
+        "detail", "بطاقة موثقة", "تقييمات موثقة في كل بطاقة"),
+    "herafi-wedding-countdown": film_scenes2(
+        "comic", "countdown",
+        "الفرح اقترب؟", "ثلاثة أيام فقط على يومك الكبير",
+        "detail", "خبيرة تجميل لعرسك", "اعثر عليها في ولايتك",
+        "استعدي بلا توتر",
+        [("ابحثي عن خبيرة", "تصفحي التقييمات والخبرة"),
+         ("تواصلي مباشرة", "اتصال أو واتساب للاتفاق"),
+         ("احجزي موعدك", "طلب خدمة مكتوب وواضح"),
+         ("يومك يكتمل", "إطلالة كاملة بلا مفاجآت")],
+        "sponsored", "المميزون لعرسك", "محترفون يظهرون أولاً"),
+}
+
+FILMS.update(FILMS2)
 
 
 def render_film(name, scenes):

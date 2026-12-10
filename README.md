@@ -13,6 +13,18 @@ video model.
 | `herafi-call-direct` | keynote minimal | Call or WhatsApp the craftsman directly, no middlemen |
 | `herafi-69-wilayas` | map network | Search across all 69 wilayas by name, trade or place |
 
+Batch 2 — longer animated stories (hook prop animation, phone bobbing,
+staggered benefit cards, animated screens):
+
+| film | style / motion | story |
+|---|---|---|
+| `herafi-sparks` | night + flickering sparks | Power fault at night, electrician to the rescue |
+| `herafi-barber-day` | keynote + sun arc | Your day starts with a haircut near you |
+| `herafi-renovation` | blueprint + before/after wipe | A room gets a new life, wipe-revealed |
+| `herafi-moving-van` | map + driving van | Moving day without chaos |
+| `herafi-review-stars` | stage + sequential star fill | Your review helps the next customer |
+| `herafi-wedding-countdown` | comic + 3-2-1 countdown | Wedding makeup artist, booked in time |
+
 ## Render
 
 GitHub Actions → **Render Herafi promos** → Run workflow. The
