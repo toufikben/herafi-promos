@@ -30,6 +30,12 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y fonts-noto-core ffmpeg
           fc-list | grep -i arabic | head -5
+          # Amiri carries legacy presentation forms, the fallback when the
+          # runner's Pillow lacks libraqm shaping.
+          mkdir -p fonts
+          curl -sSL -o fonts/Amiri-Regular.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Regular.ttf
+          curl -sSL -o fonts/Amiri-Bold.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Bold.ttf
+          ls -la fonts/
 
       - name: Install Python dependencies
         run: pip install pillow arabic-reshaper python-bidi

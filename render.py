@@ -17,7 +17,7 @@ import random
 import subprocess
 import sys
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
 
 import arabic_reshaper
 from bidi.algorithm import get_display
@@ -29,26 +29,37 @@ os.makedirs("frames", exist_ok=True)
 
 # ---------------------------------------------------------------- fonts ---
 
+USE_RAQM = features.check("raqm")
+
+
+def _loadable(path):
+    try:
+        if os.path.getsize(path) < 10000:
+            return False
+        ImageFont.truetype(path, 20)
+        return True
+    except Exception:
+        return False
+
+
 def _find_font(bold: bool):
-    names = ["NotoKufiArabic", "NotoNaskhArabic", "NotoSansArabic"]
     suffix = "Bold" if bold else "Regular"
-    candidates = []
-    for pat in ("/usr/share/fonts/**/*.ttf", "fonts/*.ttf"):
-        candidates += glob.glob(pat, recursive=True)
-    for name in names:
-        for path in candidates:
-            if name in path and suffix in path:
-                return path
-    for name in names:  # any weight of the right family beats none
-        for path in candidates:
-            if name in path:
-                return path
-    raise SystemExit("no Arabic font found under /usr/share/fonts -- "
-                     "install fonts-noto-core first")
+    families = (["NotoKufiArabic", "NotoNaskhArabic", "NotoSansArabic", "Amiri"]
+                if USE_RAQM else
+                ["Amiri", "NotoKufiArabic", "NotoNaskhArabic", "NotoSansArabic"])
+    paths = glob.glob("fonts/*.ttf") + glob.glob("/usr/share/fonts/**/*.ttf", recursive=True)
+    for want_weight in (True, False):
+        for fam in families:
+            for path in paths:
+                base = os.path.basename(path)
+                if fam in base and (suffix in base or not want_weight) and _loadable(path):
+                    return path
+    raise SystemExit("no usable Arabic font found (fonts/ or /usr/share/fonts)")
 
 
 FONT_BOLD = _find_font(True)
 FONT_REG = _find_font(False)
+print(f"raqm={USE_RAQM} bold={FONT_BOLD} reg={FONT_REG}", flush=True)
 _font_cache = {}
 
 
@@ -59,8 +70,42 @@ def font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont:
     return _font_cache[key]
 
 
+def _has_ar(text) -> bool:
+    return isinstance(text, str) and any("\u0600" <= ch <= "\u06ff" for ch in text)
+
+
+class SmartDraw(ImageDraw.ImageDraw):
+    """ImageDraw that hands Arabic to libraqm (RTL shaping) when present."""
+
+    def text(self, xy, text, fill=None, font=None, anchor=None, **kw):
+        if USE_RAQM and _has_ar(text):
+            kw.setdefault("direction", "rtl")
+            kw.setdefault("language", "ar")
+        return super().text(xy, text, fill=fill, font=font, anchor=anchor, **kw)
+
+    def textlength(self, text, font=None, direction=None, language=None, **kw):
+        if USE_RAQM and _has_ar(text):
+            direction = direction or "rtl"
+            language = language or "ar"
+        return super().textlength(text, font=font, direction=direction,
+                                  language=language, **kw)
+
+
+_measure = SmartDraw(Image.new("RGBA", (8, 8)))
+
+
+def tlen(fnt, text) -> float:
+    if USE_RAQM and _has_ar(text):
+        return _measure.textlength(text, font=fnt, direction="rtl", language="ar")
+    return tlen(fnt, text)
+
+
 def ar(text: str) -> str:
-    """Shape Arabic for Pillow (which has no bidi/shaping of its own)."""
+    """Shape Arabic for Pillow. With libraqm the draw call shapes it, so
+    text passes through raw; without raqm we pre-shape to presentation
+    forms (which needs a font that carries them, e.g. Amiri)."""
+    if USE_RAQM:
+        return text
     return get_display(arabic_reshaper.reshape(text))
 
 
@@ -68,7 +113,7 @@ def wrap(text: str, fnt, max_w: int):
     lines, cur = [], ""
     for word in text.split():
         trial = ar(f"{cur} {word}".strip())
-        if cur and fnt.getlength(trial) > max_w:
+        if cur and tlen(fnt, trial) > max_w:
             lines.append(ar(cur))
             cur = word
         else:
@@ -82,7 +127,7 @@ def draw_centered(draw, text, y, size, color, bold=True, max_w=940, lh=1.28):
     fnt = font(size, bold)
     yy = y
     for line in wrap(text, fnt, max_w):
-        w = fnt.getlength(line)
+        w = tlen(fnt, line)
         draw.text(((W - w) / 2, yy), line, font=fnt, fill=color)
         yy += int(size * lh)
     return yy
@@ -91,7 +136,7 @@ def draw_centered(draw, text, y, size, color, bold=True, max_w=940, lh=1.28):
 def draw_right(draw, text, x_right, y, size, color, bold=False):
     fnt = font(size, bold)
     line = ar(text)
-    draw.text((x_right - fnt.getlength(line), y), line, font=fnt, fill=color)
+    draw.text((x_right - tlen(fnt, line), y), line, font=fnt, fill=color)
 
 # ------------------------------------------------------------- primitives ---
 
@@ -128,7 +173,7 @@ def ease(t):
 def text_alpha_layer(draw_fn, alpha):
     """Draw with global alpha by rendering onto a transparent layer."""
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
+    d = SmartDraw(layer)
     draw_fn(d)
     if alpha < 1.0:
         a = layer.split()[3].point(lambda v: int(v * alpha))
@@ -144,7 +189,7 @@ def base_layer(style: str) -> Image.Image:
     if style in _BG_CACHE:
         return _BG_CACHE[style].copy()
     rng = random.Random(style)
-    d = ImageDraw.Draw
+    d = SmartDraw
     if style == "night":
         img = vgrad(W, H, (10, 14, 38), (27, 42, 74)).convert("RGBA")
         dr = d(img)
@@ -227,22 +272,22 @@ PW, PH = 620, 1240
 
 def _screen_base():
     img = Image.new("RGBA", (PW, PH), (248, 250, 252, 255))
-    return img, ImageDraw.Draw(img)
+    return img, SmartDraw(img)
 
 
-def _header(dr, subtitle="دليل الحرفيين في جميع ولايات الجزائر"):
+def _header(dr, subtitle="دليل الحرفيين"):
     dr.rectangle([0, 0, PW, 168], fill=NAVY + (255,))
     rrect(dr, [PW - 128, 34, PW - 36, 126], 20, fill=ORANGE + (255,))
     f = font(52, True)
     t = ar("ح")
-    dr.text((PW - 82 - f.getlength(t) / 2, 44), t, font=f, fill=(255, 255, 255, 255))
+    dr.text((PW - 82, 80), t, font=f, fill=(255, 255, 255, 255), anchor="mm")
     draw_right(dr, "حرفي الجزائر", PW - 150, 40, 44, (255, 255, 255, 255), bold=True)
     draw_right(dr, subtitle, PW - 150, 100, 26, (203, 213, 225, 255))
 
 
 def _chip(dr, x_right, y, text, active=False, size=30):
     fnt = font(size, True)
-    w = fnt.getlength(ar(text)) + 44
+    w = tlen(fnt, ar(text)) + 44
     fill = NAVY if active else (255, 255, 255, 255)
     fg = (255, 255, 255, 255) if active else INK + (255,)
     rrect(dr, [x_right - w, y, x_right, y + 58], 29, fill=fill + (255,) if len(fill) == 3 else fill,
@@ -257,26 +302,26 @@ def _craftsman_card(dr, y, name, cat, wilaya, rating="9.9", reviews="64", exp="1
     dr.ellipse([PW - 150, y + 28, PW - 52, y + 126], fill=(20, 184, 166, 255))
     f = font(44, True)
     t = ar(name.strip()[0])
-    dr.text((PW - 101 - f.getlength(t) / 2, y + 48), t, font=f, fill=(255, 255, 255, 255))
-    draw_right(dr, name, PW - 172, y + 26, 40, INK + (255,), bold=True)
-    draw_right(dr, f"{cat}  •  {wilaya}", PW - 172, y + 86, 30, (234, 88, 12, 255), bold=True)
-    # rating badge
-    rrect(dr, [PW - 300, y + 150, PW - 172, y + 204], 12, fill=ORANGE + (255,))
+    dr.text((PW - 101, y + 77), t, font=f, fill=(255, 255, 255, 255), anchor="mm")
+    draw_right(dr, name, PW - 172, y + 24, 36, INK + (255,), bold=True)
+    draw_right(dr, f"{cat}  •  {wilaya}", PW - 172, y + 78, 27, (234, 88, 12, 255), bold=True)
+    draw_right(dr, f"({reviews} تقييم)  •  {exp} سنة خبرة", PW - 172, y + 122, 25, GRAY + (255,))
+    # rating badge + stars on their own row (no overlap with the meta line)
+    rrect(dr, [PW - 300, y + 162, PW - 172, y + 212], 12, fill=ORANGE + (255,))
     f2 = font(32, True)
-    dr.text((PW - 236 - f2.getlength(rating) / 2, y + 160), rating, font=f2, fill=(255, 255, 255, 255))
-    stars_row(dr, PW - 330, y + 158, 5, 17, (245, 158, 11, 255))
-    draw_right(dr, f"({reviews} تقييم)  •  {exp} سنة خبرة", PW - 172, y + 164, 27, GRAY + (255,))
+    dr.text((PW - 236, y + 187), rating, font=f2, fill=(255, 255, 255, 255), anchor="mm")
+    stars_row(dr, PW - 330, y + 170, 5, 17, (245, 158, 11, 255))
     # actions
-    rrect(dr, [PW - 300, y + 226, PW - 52, y + 282], 14, fill=BLUE + (255,))
+    rrect(dr, [PW - 300, y + 228, PW - 52, y + 284], 14, fill=BLUE + (255,))
     draw_centered_on(dr, "اتصال مباشر", (PW - 176, y + 240), 30, (255, 255, 255, 255))
-    rrect(dr, [48, y + 226, PW - 324, y + 282], 14, fill=GREEN + (255,))
-    draw_centered_on(dr, "واتساب", (48 + (PW - 372) / 2 - 60, y + 240), 30, (255, 255, 255, 255))
+    rrect(dr, [48, y + 228, PW - 324, y + 284], 14, fill=GREEN + (255,))
+    draw_centered_on(dr, "واتساب", (48 + (PW - 372) / 2, y + 240), 30, (255, 255, 255, 255))
 
 
 def draw_centered_on(dr, text, xy, size, color, bold=True):
     fnt = font(size, bold)
     line = ar(text)
-    dr.text((xy[0] - fnt.getlength(line) / 2, xy[1]), line, font=fnt, fill=color)
+    dr.text((xy[0] - tlen(fnt, line) / 2, xy[1]), line, font=fnt, fill=color)
 
 
 def screen_home():
@@ -300,12 +345,12 @@ def screen_detail(ad_button=True):
     dr.ellipse([PW - 190, 60, PW - 50, 200], fill=ORANGE + (255,))
     f = font(64, True)
     t = ar("ح")
-    dr.text((PW - 120 - f.getlength(t) / 2, 84), t, font=f, fill=(255, 255, 255, 255))
+    dr.text((PW - 120, 130), t, font=f, fill=(255, 255, 255, 255), anchor="mm")
     draw_right(dr, "EM AdTest Craftsman", PW - 214, 84, 38, (255, 255, 255, 255), bold=True)
     draw_right(dr, "بناء • 16 - الجزائر العاصمة", PW - 214, 142, 30, (203, 213, 225, 255))
     rrect(dr, [PW - 330, 218, PW - 214, 272], 12, fill=ORANGE + (255,))
     f2 = font(32, True)
-    dr.text((PW - 272 - f2.getlength("9.9") / 2, 228), "9.9", font=f2, fill=(255, 255, 255, 255))
+    dr.text((PW - 272 - tlen(f2, "9.9") / 2, 228), "9.9", font=f2, fill=(255, 255, 255, 255))
     stars_row(dr, PW - 360, y=226, n=5, size=17, color=(245, 158, 11, 255))
     rrect(dr, [PW - 310, 330, PW - 30, 404], 16, fill=BLUE + (255,))
     draw_centered_on(dr, "اتصال مباشر", (PW - 170, 350), 34, (255, 255, 255, 255))
@@ -334,7 +379,7 @@ def screen_tiers():
     rrect(dr, [x0, y0, x0 + cw, y0 + ch], 36, fill=(255, 255, 255, 255))
     f = font(42, True)
     line = ar("اختر نوع الإعلان")
-    dr.text((PW / 2 - f.getlength(line) / 2, y0 + 48), line, font=f, fill=INK + (255,))
+    dr.text((PW / 2 - tlen(f, line) / 2, y0 + 48), line, font=f, fill=INK + (255,))
     rrect(dr, [x0 + 40, y0 + 150, x0 + cw - 40, y0 + 250], 20, fill=NAVY + (255,))
     draw_centered_on(dr, "إعلان وطني — 2 500 دج", (PW / 2, y0 + 182), 36, (255, 255, 255, 255))
     rrect(dr, [x0 + 40, y0 + 282, x0 + cw - 40, y0 + 382], 20, fill=(255, 255, 255, 255),
@@ -346,11 +391,11 @@ def screen_tiers():
 
 def screen_rating():
     img, dr = _screen_base()
-    _header(dr, subtitle="تقييمات حقيقية من الزبائن")
+    _header(dr, subtitle="تقييمات الزبائن")
     rrect(dr, [28, 200, PW - 28, 430], 28, fill=(255, 255, 255, 255),
           outline=(226, 232, 240, 255), width=2)
     f = font(96, True)
-    dr.text((PW / 2 - f.getlength("9.9") / 2, 226), "9.9", font=f, fill=ORANGE + (255,))
+    dr.text((PW / 2 - tlen(f, "9.9") / 2, 226), "9.9", font=f, fill=ORANGE + (255,))
     draw_centered_on(dr, "ممتاز جداً", (PW / 2, 340), 36, INK + (255,))
     for i in range(5):
         star(dr, PW / 2 + (2 - i) * 74, 396, 30, (245, 158, 11, 255))
@@ -364,7 +409,7 @@ def screen_rating():
         stars_row(dr, PW - 56, y + 70, 5, 15, (245, 158, 11, 255))
         yy = y + 112
         for line in wrap(body, font(30, False), PW - 140):
-            dr.text((PW - 56 - font(30, False).getlength(line), yy), line,
+            dr.tlen(text((PW - 56 - font(30, False), line), yy), line,
                     font=font(30, False), fill=GRAY + (255,))
             yy += 42
         y += 242
@@ -373,7 +418,7 @@ def screen_rating():
 
 def screen_join():
     img, dr = _screen_base()
-    _header(dr, subtitle="انضم إلى دليل الحرفيين")
+    _header(dr, subtitle="انضم إلى الدليل")
     draw_right(dr, "محلك في جيب الزبائن", PW - 30, 196, 40, INK + (255,), bold=True)
     fields = [("الاسم الكامل", "محمد بن أحمد"), ("رقم الهاتف", "0550 00 00 00"),
               ("الولاية", "16 - الجزائر العاصمة"), ("الحرفة", "سباك")]
@@ -404,7 +449,7 @@ def screen_sponsored():
         dr.ellipse([PW - 150, y + 96, PW - 52, y + 194], fill=(20, 184, 166, 255))
         f = font(44, True)
         t = ar(name.strip()[0])
-        dr.text((PW - 101 - f.getlength(t) / 2, y + 116), t, font=f, fill=(255, 255, 255, 255))
+        dr.text((PW - 101, y + 145), t, font=f, fill=(255, 255, 255, 255), anchor="mm")
         draw_right(dr, name, PW - 172, y + 104, 36, INK + (255,), bold=True)
         draw_right(dr, sub, PW - 172, y + 158, 30, GRAY + (255,))
         stars_row(dr, PW - 172, y + 196, 5, 14, (245, 158, 11, 255))
@@ -446,13 +491,13 @@ def phone_layer(screen_name, alpha=1.0, dy=0):
         _screen_cache[screen_name] = SCREENS[screen_name]()
     screen = _screen_cache[screen_name]
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    dr = ImageDraw.Draw(layer)
+    dr = SmartDraw(layer)
     pw, ph = PW + 36, PH + 36
     x0, y0 = (W - pw) // 2, 330 + dy
     rrect(dr, [x0, y0, x0 + pw, y0 + ph], 64, fill=(17, 24, 39, 255))
     inner = Image.new("RGBA", (PW, PH), (0, 0, 0, 0))
     mask = Image.new("L", (PW, PH), 0)
-    md = ImageDraw.Draw(mask)
+    md = SmartDraw(mask)
     md.rounded_rectangle([0, 0, PW, PH], radius=48, fill=255)
     inner.paste(screen, (0, 0), screen.split()[3])
     inner.putalpha(mask)
@@ -495,9 +540,9 @@ def make_scene(style, kind, data, idx, total):
                 ), p)
             img.alpha_composite(layer)
             # animated motif: rising dots / ring pulse by style
-            dr = ImageDraw.Draw(img)
+            dr = SmartDraw(img)
             motif = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            md = ImageDraw.Draw(motif)
+            md = SmartDraw(motif)
             for i in range(3):
                 r = 60 + i * 70 + int(18 * math.sin((local + i * 9) / 7))
                 y = 1180
@@ -516,14 +561,14 @@ def make_scene(style, kind, data, idx, total):
         elif kind == "benefit":
             img.alpha_composite(text_alpha_layer(
                 lambda dr: draw_centered(dr, data["head"], 240, 84, head_col), p))
-            dr = ImageDraw.Draw(img)
+            dr = SmartDraw(img)
             for j, row in enumerate(data["rows"]):
                 delay = min(1.0, max(0.0, (local - 10 - j * 12) / 12))
                 if delay <= 0:
                     continue
                 y = 560 + j * 300
                 card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-                cd = ImageDraw.Draw(card)
+                cd = SmartDraw(card)
                 fill = (255, 255, 255, 242) if dark_text else (255, 255, 255, 30)
                 rrect(cd, [110, y, W - 110, y + 220], 36, fill=fill,
                       outline=None if dark_text else (255, 255, 255, 90), width=2)
@@ -535,7 +580,7 @@ def make_scene(style, kind, data, idx, total):
                 yy = y + 108
                 for line in wrap(row[1], font(36, False), 620):
                     fnt = font(36, False)
-                    cd.text((W - 310 - fnt.getlength(line), yy), line, font=fnt,
+                    cd.text((W - 310 - tlen(fnt, line), yy), line, font=fnt,
                             fill=cap_col if dark_text else (226, 232, 240, 255))
                     yy += 48
                 if delay < 1:
@@ -544,7 +589,7 @@ def make_scene(style, kind, data, idx, total):
                 img.alpha_composite(card)
         elif kind == "endcard":
             pass  # endcards use endcard_scene() directly
-        dr = ImageDraw.Draw(img)
+        dr = SmartDraw(img)
         _dots(dr, idx, total, color_idle=dot_idle)
         return img.convert("RGB")
     return render
@@ -566,17 +611,17 @@ def endcard_scene(style, idx, total):
             rrect(dr, [cx - 130, 420, cx + 130, 680], 52, fill=ORANGE + (255,))
             f = font(150, True)
             t = ar("ح")
-            dr.text((cx - f.getlength(t) / 2, 456), t, font=f, fill=(255, 255, 255, 255))
+            dr.text((cx, 550), t, font=f, fill=(255, 255, 255, 255), anchor="mm")
             draw_centered(dr, "حرفي الجزائر", 750, 112, head_col)
             draw_centered(dr, "دليل العمال والحرفيين في جميع ولايات الجزائر", 910, 46, cap_col, bold=False)
             cta = "حمّله الآن على Google Play"
             fnt = font(54, True)
-            w = fnt.getlength(ar(cta)) + 110
+            w = tlen(fnt, ar(cta)) + 110
             rrect(dr, [cx - w / 2, 1040, cx + w / 2, 1160], 60, fill=ORANGE + (255,))
             draw_centered_on(dr, cta, (cx, 1072), 54, (255, 255, 255, 255))
 
         img.alpha_composite(text_alpha_layer(draw_all, p))
-        dr = ImageDraw.Draw(img)
+        dr = SmartDraw(img)
         _dots(dr, idx, total, color_idle=dot_idle)
         return img.convert("RGB")
     return render
