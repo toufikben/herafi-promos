@@ -97,7 +97,7 @@ _measure = SmartDraw(Image.new("RGBA", (8, 8)))
 def tlen(fnt, text) -> float:
     if USE_RAQM and _has_ar(text):
         return _measure.textlength(text, font=fnt, direction="rtl", language="ar")
-    return tlen(fnt, text)
+    return fnt.getlength(text)
 
 
 def ar(text: str) -> str:
