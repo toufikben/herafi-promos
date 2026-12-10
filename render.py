@@ -101,7 +101,7 @@ def tlen(fnt, text) -> float:
 
 
 _REPLACEMENTS = {"•": "،", "—": "،", "–": "،", "…": "،",
-                "(": "", ")": "", "/": " من "}
+                "(": "", ")": "", "/": " من ", ".": ""}
 
 
 def ar(text: str) -> str:
@@ -412,16 +412,16 @@ def screen_tiers():
 def screen_rating():
     img, dr = _screen_base()
     _header(dr, subtitle="تقييمات الزبائن")
-    rrect(dr, [28, 200, PW - 28, 430], 28, fill=(255, 255, 255, 255),
+    rrect(dr, [28, 200, PW - 28, 446], 28, fill=(255, 255, 255, 255),
           outline=(226, 232, 240, 255), width=2)
     f = font(96, True)
-    dr.text((PW / 2, 290), "٩٫٩", font=f, fill=ORANGE + (255,), anchor="mm")
-    draw_centered_on(dr, "ممتاز جداً", (PW / 2, 340), 36, INK + (255,))
+    dr.text((PW / 2, 262), "٩٫٩", font=f, fill=ORANGE + (255,), anchor="mm")
+    draw_centered_on(dr, "ممتاز جداً", (PW / 2, 330), 36, INK + (255,))
     for i in range(5):
-        star(dr, PW / 2 + (2 - i) * 74, 396, 30, (245, 158, 11, 255))
+        star(dr, PW / 2 + (2 - i) * 74, 398, 27, (245, 158, 11, 255))
     reviews = [("أمين العاصمة", "خدمة ممتازة والتزام بالمواعيد، أنصح به."),
                ("يوسف من باب الزوار", "عمل نظيف وسعر واضح من البداية.")]
-    y = 466
+    y = 482
     for name, body in reviews:
         rrect(dr, [28, y, PW - 28, y + 210], 28, fill=(255, 255, 255, 255),
               outline=(226, 232, 240, 255), width=2)
@@ -451,7 +451,7 @@ def screen_join():
         draw_right(dr, val, PW - 52, y + 64, 32, INK + (255,))
         y += 168
     rrect(dr, [28, y + 16, PW - 28, y + 104], 18, fill=ORANGE + (255,))
-    draw_centered_on(dr, "سجّل كحرفي مجاناً", (PW / 2, y + 42), 36, (255, 255, 255, 255))
+    draw_centered_on(dr, "سجّل كحرفي مجاناً", (PW / 2, y + 33), 36, (255, 255, 255, 255))
     return img
 
 
