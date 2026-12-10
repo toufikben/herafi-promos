@@ -252,8 +252,11 @@ def base_layer(style: str) -> Image.Image:
                    fill=(255, 199, 84, 66))
         cone = cone.filter(ImageFilter.GaussianBlur(60))
         img = Image.alpha_composite(img, cone)
+        pool = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        pd = d(pool)
+        pd.ellipse([W // 2 - 420, H - 320, W // 2 + 420, H - 170], fill=(255, 199, 84, 80))
+        img.alpha_composite(pool)
         dr = d(img)
-        dr.ellipse([W // 2 - 420, H - 320, W // 2 + 420, H - 170], fill=(255, 199, 84, 26))
     elif style == "keynote":
         img = vgrad(W, H, (248, 250, 252), (232, 238, 245)).convert("RGBA")
         layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -663,10 +666,10 @@ def draw_anim(kind, local, frames):
     elif kind == "sunarc":
         for deg in range(0, 181, 9):
             a = math.radians(deg)
-            x, y = W // 2 + 400 * math.cos(a), 1260 - 400 * math.sin(a)
+            x, y = W // 2 + 400 * math.cos(a), 1440 - 400 * math.sin(a)
             dr.ellipse([x - 6, y - 6, x + 6, y + 6], fill=(249, 115, 22, 150))
         x = 170 + 740 * tt
-        y = 1260 - 420 * math.sin(math.pi * tt)
+        y = 1440 - 400 * math.sin(math.pi * tt)
         for i in range(8):
             a = local / 6 + i * math.pi / 4
             dr.line([(x + 78 * math.cos(a), y + 78 * math.sin(a)),
